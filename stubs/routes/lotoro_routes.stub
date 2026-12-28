@@ -4,10 +4,13 @@ use Illuminate\Support\Facades\Route;
 use LHDev\LotoRo\Http\Controllers\LotoRo;
 
 /**
-* These routes are for fetching data from the source and save it to the local database
+* These routes are for fetching data from the source and save it to the local database.
+* They are available only to the authenticated users, see the "fetch_middleware" option in config/lotoro.php
 */
-Route::get('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
-Route::get('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
+Route::middleware(config('lotoro.fetch_middleware', ['web', 'auth']))->group(function() {
+    Route::get('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
+    Route::get('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
+});
 
 /**
 * These routes are for loading the data from the local database

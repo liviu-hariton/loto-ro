@@ -21,10 +21,21 @@
         "ext-dom": "*",
         "illuminate/support": "^11.0|^12.0|^13.0"
     },
+    "require-dev": {
+        "orchestra/testbench": "^9.0|^10.0|^11.0"
+    },
     "autoload": {
         "psr-4": {
             "LHDev\\LotoRo\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "LHDev\\LotoRo\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
     },
     "extra": {
         "laravel": {

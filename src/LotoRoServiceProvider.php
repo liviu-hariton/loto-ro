@@ -4,6 +4,7 @@ namespace LHDev\LotoRo;
 
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use LHDev\LotoRo\Commands\FetchLotoRo;
 use LHDev\LotoRo\Commands\ExportLotoRo;
 use LHDev\LotoRo\Commands\InstallLotoRo;
@@ -23,16 +24,10 @@ class LotoRoServiceProvider extends ServiceProvider
             __DIR__.'/../config/lotoro.php' => config_path('lotoro.php'),
         ], 'loto-ro-config');
 
-        // Publish migrations
-        $this->publishes([
-            __DIR__.'/../database/migrations/' => database_path('migrations')
-        ], 'loto-ro-migrations');
-
-        // Rename the migration file with the current date
-        $this->renameMigrationFile();
-
-        // Register commands
+        // Publish migrations and register commands
         if($this->app->runningInConsole()) {
+            $this->publishes($this->unpublishedMigrations(), 'loto-ro-migrations');
+
             $this->commands([
                 FetchLotoRo::class,
                 ExportLotoRo::class,
@@ -42,7 +37,8 @@ class LotoRoServiceProvider extends ServiceProvider
 
         // Check user configuration for route registration
         if(config('lotoro.register_routes', true)) {
-            $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
+            Route::middleware(config('lotoro.middleware', []))
+                ->group(fn() => $this->loadRoutesFrom(__DIR__.'/../routes/web.php'));
         } else {
             // If user published routes, load them instead
             $routesPath = base_path('routes/lotoro_routes.php');
@@ -53,18 +49,24 @@ class LotoRoServiceProvider extends ServiceProvider
     }
 
     /**
-     * Rename the migration file with the current date
+     * The migrations that are not in the application yet, with the current date in their target name.
+     * The published ones are skipped, no matter what date they have, because the user might have customized them.
+     *
+     * @return array<string, string>
      */
-    private function renameMigrationFile()
+    private function unpublishedMigrations(): array
     {
-        $migrationPath = database_path('migrations');
+        $paths = [];
 
-        $oldMigrationName = '2025_01_29_212602_create_lotoro_tables.php';
-        $newMigrationName = date('Y_m_d_His').'_create_lotoro_tables.php';
+        foreach(File::glob(__DIR__.'/../database/migrations/*.php') as $index => $source) {
+            $name = preg_replace('/^\d{4}_\d{2}_\d{2}_\d{6}_/', '', basename($source));
 
-        // only if the user didn't publish the migration file already (he / she might have customized it)
-        if(File::exists($migrationPath.'/'.$oldMigrationName) && !File::exists($migrationPath.'/'.$newMigrationName)) {
-            File::move($migrationPath.'/'.$oldMigrationName, $migrationPath.'/'.$newMigrationName);
+            if(File::glob(database_path('migrations/*_'.$name)) === []) {
+                // one second apart, to keep their order
+                $paths[$source] = database_path('migrations/'.now()->addSeconds($index)->format('Y_m_d_His').'_'.$name);
+            }
         }
+
+        return $paths;
     }
 }

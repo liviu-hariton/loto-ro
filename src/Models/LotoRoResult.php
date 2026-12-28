@@ -11,6 +11,8 @@ class LotoRoResult extends Model
 
     protected $fillable = ['draw_id', 'category', 'winners', 'prize', 'report'];
 
+    protected $casts = ['prize' => 'float', 'report' => 'float'];
+
     public $timestamps = false;
 
     public function draw(): BelongsTo

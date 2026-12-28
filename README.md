@@ -1,32 +1,30 @@
 # LotoRo - Romanian Lottery Results for Laravel
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/liviu-hariton/loto-ro.svg?style=flat-square)](https://packagist.org/packages/liviu-hariton/loto-ro)
-<a href="https://github.com/laravel"><img src="https://img.shields.io/badge/Laravel-11-f4645f.svg" /></a>
+[![Laravel](https://img.shields.io/badge/Laravel-11%20|%2012%20|%2013-f4645f.svg?style=flat-square)](https://github.com/laravel)
 [![Total Downloads](https://img.shields.io/packagist/dt/liviu-hariton/loto-ro.svg?style=flat-square)](https://packagist.org/packages/liviu-hariton/loto-ro)
-<a href="https://github.com/liviu-hariton/loto-ro/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue" /></a>
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE.md)
 
-LotoRo is a Laravel package that automates the retrieval, processing, and storage of Romanian lottery results for the 6/49 and 5/40 draw types. The package fetches official draw data, extracts winning numbers and prize distributions, and provides structured access to historical lottery results via an API and CLI commands.
+LotoRo is a Laravel package that fetches the results of the Romanian 6/49 and 5/40 lottery games from the official website, starting with January 1998, and stores them in your database. You can then use them through Artisan commands, JSON endpoints or Eloquent models.
 
 ### Key Features
-* Fetches **6/49** and **5/40** lottery results from official sources
-* Parses and stores draw dates, numbers, categories, and prize distributions
-* Provides **API endpoints** to retrieve the most and least drawn numbers
-* Offers **CLI commands** to fetch results efficiently
-* Supports filtering by **date range** and **draw type**
-* Includes **denomination adjustments** for pre-2005 Romanian LEU values
-
-### Ideal For
-* Developers needing **structured lottery data**
-* Analysts tracking **number frequencies** and **historical trends**
-* Websites displaying **Romanian lottery results**
+* Fetches the draw dates, the numbers, the winners, the prizes and the total prize fund of each **6/49** and **5/40** draw
+* Keeps the **special draws** separate from the regular ones that take place on the same date
+* Provides **JSON endpoints** for the draws and for statistics: most, least and not drawn numbers, winners, paid prizes
+* Exports the data as **JSON** or **CSV**
+* Converts the amounts from before July 2005 to the current Romanian LEU ([1 new LEU = 10,000 old LEI](https://ro.wikipedia.org/wiki/Denominare))
 
 ## Table of Contents
 
 * [Requirements](#requirements)
 * [Installation](#installation)
+* [Configuration](#configuration)
+  * [Routes](#routes)
+  * [Access to the routes](#access-to-the-routes)
 * [Usage](#usage)
   * [CLI Commands](#cli-commands)
     * [Fetch Lottery Results](#fetch-lottery-results)
+    * [Keep the results up to date](#keep-the-results-up-to-date)
     * [Export Lottery Results](#export-lottery-results)
   * [API Endpoints](#api-endpoints)
     * [Fetch the lottery results from the source](#fetch-the-lottery-results-from-the-source)
@@ -40,7 +38,10 @@ LotoRo is a Laravel package that automates the retrieval, processing, and storag
     * [Get the total winners](#get-the-total-winners)
     * [Get not drawn numbers](#get-not-drawn-numbers)
     * [Generate random numbers](#generate-random-numbers)
+  * [Eloquent Models](#eloquent-models)
   * [Custom Controllers](#custom-controllers)
+* [Upgrading from 0.1](#upgrading-from-01)
+* [Testing](#testing)
 * [Uninstallation](#uninstallation)
 * [License](#license)
 * [Disclaimer](#disclaimer)
@@ -48,134 +49,135 @@ LotoRo is a Laravel package that automates the retrieval, processing, and storag
 
 ## Requirements
 * PHP >= 8.3
-* [Laravel](https://github.com/laravel/laravel) >= 11.0
-* ext-dom PHP extension
-  * it provides access to the [DOMDocument](https://www.php.net/manual/en/class.domdocument.php) and [DOMXPath](https://www.php.net/manual/en/class.domxpath.php) classes
+* [Laravel](https://github.com/laravel/laravel) 11, 12 or 13
+* the [DOM](https://www.php.net/manual/en/book.dom.php) PHP extension
 
 ## Installation
 
-You can install the **LotoRo Laravel package** via Composer. Run the following command in your terminal:
+Install the package via Composer. Laravel will automatically register it:
 
 ```bash
 composer require liviu-hariton/loto-ro
 ```
-Laravel will automatically register the package.
 
-Publish and run the package migrations with the following commands:
+Publish and run the migrations. They create the `lotoro_draws`, `lotoro_results` and `lotoro_totals` tables:
 
 ```bash
 php artisan vendor:publish --tag="loto-ro-migrations"
 php artisan migrate
 ```
-The migrations will create the following tables in your database: `lotoro_draws`, `lotoro_results` and `lotoro_totals`.
 
-Run the installation command to chose how the routes should be registered:
+Fetch some results, for example all the draws from 2024:
+
+```bash
+php artisan lotoro:fetch --type=all --from-year=2024 --to-year=2024 --to-month=12
+```
+
+## Configuration
+
+### Routes
+
+The package registers its [routes](#api-endpoints) automatically. To change this, run the installation command:
 
 ```bash
 php artisan lotoro:install
 ```
 
-First, you will be asked if you want to automatically register the default routes. If you chose `no`, you'll have the option to publish them in the next question. If you chose to publish the routes, you'll find them in the `routes` directory of your Laravel application, in the `lotoro_routes.php` file.
+It publishes the configuration file, `config/lotoro.php`, and asks you if you want to:
 
-Otherwise, you can manually register the routes in your `routes/web.php` or `routes/api.php` (learn more about the [Laravel API Routes](https://laravel.com/docs/11.x/routing#api-routes)) file:
+* register the routes automatically
+* or publish them in `routes/lotoro_routes.php`, where you can customize them. The package loads this file, you don't have to include it
+* or none of these. In this case, define only the routes that you need in your own files. Use [the default ones](routes/web.php) as a model
+
+### Access to the routes
+
+The two routes that fetch data from the official source, `/lotoro-649` and `/lotoro-540`, are available only to the **authenticated users**, because a single call can start hundreds of requests to the source. The guests are redirected to your login page, or get a `401` response if they ask for JSON. The other routes are public.
+
+You can change the middleware in `config/lotoro.php`:
 
 ```php
-<?php
+// all the automatically registered routes
+'middleware' => ['throttle:60,1'],
 
-use Illuminate\Support\Facades\Route;
-use LHDev\LotoRo\Http\Controllers\LotoRo;
-
-/**
-* These routes are for fetching data from the source and save it to the local database
-*/
-Route::get('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
-Route::get('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
-
-/**
-* These routes are for loading the data from the local database
-*/
-Route::get('/lotoro-export', [LotoRo::class, 'exportData'])->name('lotoro-export');
-Route::get('/lotoro-draws', [LotoRo::class, 'getDrawsDates'])->name('lotoro-draws');
-Route::get('/lotoro-draw', [LotoRo::class, 'getDraw'])->name('lotoro-draw');
-Route::get('/lotoro-most-drawn-numbers', [LotoRo::class, 'getMostDrawnNumbers'])->name('lotoro-most-drawn-numbers');
-Route::get('/lotoro-least-drawn-numbers', [LotoRo::class, 'getLeastDrawnNumbers'])->name('lotoro-least-drawn-numbers');
-Route::get('/lotoro-prizes-distribution', [LotoRo::class, 'getPrizesDistribution'])->name('lotoro-prizes-distribution');
-Route::get('/lotoro-total-prize-fund', [LotoRo::class, 'getPrizeFund'])->name('lotoro-total-prize-fund');
-Route::get('/lotoro-total-winners', [LotoRo::class, 'getWinners'])->name('lotoro-total-winners');
+// only the routes that fetch data from the source, automatically registered or published
+'fetch_middleware' => ['web', 'auth'],
 ```
+
+For example, use `['auth:sanctum']` as `fetch_middleware` if you call these routes with API tokens. The `lotoro:fetch` command doesn't need authentication.
+
+If your website is public, consider a `middleware` for the other routes too: `/lotoro-export` can return the whole history and can save files on your disk.
+
+If you don't have a `config/lotoro.php` file, publish it with:
+
+```bash
+php artisan vendor:publish --tag="loto-ro-config"
+```
+
 ## Usage
-
-You can use the **LotoRo Laravel package** to fetch, store, and access Romanian lottery results in various ways:
-
-* **CLI Commands**: Fetch and access the lottery results via the `php artisan` command lines
-  * [Fetch Lottery Results](#fetch-lottery-results)
-  * [Export Lottery Results](#export-lottery-results)
-* **API Endpoints**: Access the lottery results via HTTP requests
-  * [Fetch the lottery results from the source](#fetch-the-lottery-results-from-the-source)
-  * [Export the lottery results](#export-the-lottery-results)
-  * [Get the draw dates](#get-the-draw-dates)
-  * [Get the draw data](#get-the-draw-data)
-  * [Get the most drawn numbers](#get-the-most-drawn-numbers)
-  * [Get the least drawn numbers](#get-the-least-drawn-numbers)
-  * [Get the prizes distribution](#get-the-prizes-distribution)
-  * [Get the total prize fund](#get-the-total-prize-fund)
-  * [Get the total winners](#get-the-total-winners)
-  * [Get not drawn numbers](#get-not-drawn-numbers)
-  * [Generate random numbers](#generate-random-numbers)
-* **[Custom Controllers](#custom-controllers)**: Use your custom controllers to handle the lottery results
 
 ### CLI Commands
 
-The package provides two CLI commands to fetch and manage the Romanian lottery results:
-
 #### Fetch Lottery Results
 
-You can fetch the lottery results from the official source by using the following command:
-
 ```bash
-php artisan lotoro:fetch
+php artisan lotoro:fetch --type=649 --from-year=2000 --to-year=2020 --to-month=12
 ```
+
 The command accepts the following options:
-* `--type=649` or `--type=540` or `--type=all`: Specify the draw type (6/49 or 5/40 or both), **mandatory**
-* `--from-year=YYYY`: The year from which to fetch data (4 digits), optional. Default is the year 1998
-* `--from-month=M`: The month from which to fetch data (without leading zeros), optional. Default is the month 1 (January)
-* `--to-year=YYYY`: The year to fetch data up to (4 digits), optional. Default is the current year
-* `--to-month=M`: The month to fetch data up to (without leading zeros), optional. Default is the current month
 
-For example, to fetch all 6/49 lottery results from 2000 to 2020, you can run the following command:
+* `--type`: The draw type, `649`, `540` or `all`, **mandatory**
+* `--from-year`: The year from which to fetch data (4 digits), optional. Default is 1998
+* `--from-month`: The month from which to fetch data (1-12), optional. Default is 1 (January)
+* `--to-year`: The year to fetch data up to (4 digits), optional. Default is the current year
+* `--to-month`: The month to fetch data up to (1-12), optional. Default is the current month
 
-```bash
-php artisan lotoro:fetch --type=649 --from-year=2000 --to-year=2020
+The source is read month by month, so the complete history takes several hundred requests for each game type. Fetch it once, then only the recent months.
+
+The draws that you already have are updated, not duplicated. If some months can't be fetched, the command continues with the others, lists the failed ones at the end and returns a non-zero exit code.
+
+#### Keep the results up to date
+
+[Schedule](https://laravel.com/docs/scheduling) the command in your `routes/console.php` file. This example also reads the previous month, so that a draw from its last day is not missed:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+
+$from = now()->subMonthNoOverflow();
+
+Schedule::command('lotoro:fetch', [
+    '--type' => 'all',
+    '--from-year' => $from->year,
+    '--from-month' => $from->month,
+])->dailyAt('23:30');
 ```
-Note that any previously fetched data will be updated by the new data.
 
 #### Export Lottery Results
 
-You can export the previously saved lottery results by using the following command:
-
 ```bash
-php artisan lotoro:export
+php artisan lotoro:export --type=649 --from-year=2000 --to-year=2020 --to-month=12 --format=CSV
 ```
+
 The command accepts the following options:
 
-* `--from-year=YYYY`: The starting year for the data export (4 digits), optional. Default is the year 1998
-* `--from-month=M`: The starting month for the data export (without leading zeros), optional. Default is the month 1 (January)
-* `--to-year=YYYY`: The ending year for the data export (4 digits), optional. Default is the current year
-* `--to-month=M`: The ending month for the data export (without leading zeros), optional. Default is the current month
-* `--format=JSON` : The format of the export (JSON or CSV), optional - default is **JSON**
-* `--mode=save `: The mode of the export (view, download, save) - default is **save**
-  * if you chose **save** then the file will be saved in the chosen format - JSON or CSV - in the `storage/app/exports` directory, under the name `lotoro_data.json` or `lotoro_data.csv`
+* `--type`: The draw type, `649` or `540`, optional. Default is both
+* `--from-year`: The first year to export (4 digits), optional. Default is 1998
+* `--from-month`: The first month to export (1-12), optional. Default is 1 (January)
+* `--to-year`: The last year to export (4 digits), optional. Default is the current year
+* `--to-month`: The last month to export (1-12), optional. Default is 12 (December)
+* `--format`: `JSON` or `CSV`, optional. Default is **JSON**
+* `--mode`: `save` or `view`, optional. Default is **save**
+  * `save` writes the `lotoro_data.json` or `lotoro_data.csv` file in the `storage/app/exports` directory
+  * `view` prints the data
 
-For example, to export all 6/49 lottery results from 2000 to 2020 in CSV format, you can run the following command:
+The winners are exported as they are published: `82.457` means 82,457 winners, and `REPORT` means that nobody won and the prize was carried over.
 
-```bash
-php artisan lotoro:export --from-year=2000 --to-year=2020 --format=CSV
-```
 Sample data for the **JSON format**:
 
 ```json
 [
   {
+    "draw_type": "6/49",
+    "special": false,
     "date": "1998-01-04",
     "numbers": [
       "17",
@@ -219,28 +221,60 @@ Sample data for the **JSON format**:
 Sample data for the **CSV format**:
 
 ```csv
-"Draw Date",Numbers,Category,Winners,Prize,Report,"Total Prize Fund"
-1998-01-04,"17,23,5,35,34,24","I (6/6)",11,36669.0941,0,
-1998-01-04,"17,23,5,35,34,24","II (5/6)",1.511,336.4935,0,
-1998-01-04,"17,23,5,35,34,24","III (4/6)",82.457,6.0448,0,
-1998-01-04,"17,23,5,35,34,24","IV (3/6)",REPORT,0,0,
-1998-01-04,"17,23,5,35,34,24",,,,,1410243.4298
+"Draw Date",Numbers,Category,Winners,Prize,Report,"Total Prize Fund","Draw Type",Special
+1998-01-04,"17,23,5,35,34,24","I (6/6)",11,36669.0941,0,,6/49,0
+1998-01-04,"17,23,5,35,34,24","II (5/6)",1.511,336.4935,0,,6/49,0
+1998-01-04,"17,23,5,35,34,24","III (4/6)",82.457,6.0448,0,,6/49,0
+1998-01-04,"17,23,5,35,34,24","IV (3/6)",REPORT,0,0,,6/49,0
+1998-01-04,"17,23,5,35,34,24",,,,,1410243.4298,6/49,0
 ```
 
-### Api Endpoints
+### API Endpoints
 
-Given the default routes, the package provides several API endpoints to access the Romanian lottery results, via GET requests. Feel free to use the [sample Postman collection](LotoRo.postman_collection.json) provided in this package.
+All the endpoints use GET requests. You can try them with the [sample Postman collection](LotoRo.postman_collection.json).
+
+| Endpoint | Returns |
+|---|---|
+| [`/lotoro-649`, `/lotoro-540`](#fetch-the-lottery-results-from-the-source) | Fetches the results from the source, **authenticated users only** |
+| [`/lotoro-export`](#export-the-lottery-results) | All the data, as JSON or CSV |
+| [`/lotoro-draws`](#get-the-draw-dates) | The draw dates |
+| [`/lotoro-draw`](#get-the-draw-data) | A draw, with its results |
+| [`/lotoro-most-drawn-numbers`](#get-the-most-drawn-numbers) | The most drawn numbers |
+| [`/lotoro-least-drawn-numbers`](#get-the-least-drawn-numbers) | The least drawn numbers |
+| [`/lotoro-prizes-distribution`](#get-the-prizes-distribution) | The amount paid for each category |
+| [`/lotoro-total-prize-fund`](#get-the-total-prize-fund) | The total prize fund |
+| [`/lotoro-total-winners`](#get-the-total-winners) | The winners and the average prize for each category |
+| [`/lotoro-not-drawn-numbers`](#get-not-drawn-numbers) | The numbers that were not drawn |
+| [`/lotoro-generate-numbers`](#generate-random-numbers) | Random numbers |
+
+The `draw_type` parameter accepts `649` or `6/49`, and `540` or `5/40`. An invalid draw type, year, month, format or mode returns the status `422` and a JSON response with a `message`.
+
+All the amounts are in the current Romanian LEU. The statistics include the special draws.
 
 #### Fetch the lottery results from the source
 
-Endpoint: `/lotoro-649` or `/lotoro-540`
+Endpoint: `/lotoro-649` or `/lotoro-540`, for [authenticated users](#access-to-the-routes) only
 
 Available parameters:
 
-* `from-year`: The starting year for the data export (4 digits), optional. Default is the year 1998
-* `from-month`: The starting month for the data export (without leading zeros), optional. Default is the month 1 (January)
-* `to-year`: The ending year for the data export (4 digits), optional. Default is the current year
-* `to-month`: The ending month for the data export (without leading zeros), optional. Default is the current month
+* `from-year`: The year from which to fetch data (4 digits), optional. Default is 1998
+* `from-month`: The month from which to fetch data (1-12), optional. Default is 1 (January)
+* `to-year`: The year to fetch data up to (4 digits), optional. Default is the current year
+* `to-month`: The month to fetch data up to (1-12), optional. Default is the current month
+
+Use short periods here. For longer ones, the [command](#fetch-lottery-results) is a better choice, because it is not limited by the request timeout.
+
+Response sample:
+
+```json
+{
+  "message": "6/49 Lottery results fetched successfully.",
+  "draws": 9,
+  "failed": []
+}
+```
+
+If some months can't be fetched, the response has the status `502` and `failed` lists them, for example `["2024-01"]`.
 
 #### Export the lottery results
 
@@ -248,46 +282,50 @@ Endpoint: `/lotoro-export`
 
 Available parameters:
 
-* `from-year`: The starting year for the data export (4 digits), optional. Default is the year 1998
-* `from-month`: The starting month for the data export (without leading zeros), optional. Default is the month 1 (January)
-* `to-year`: The ending year for the data export (4 digits), optional. Default is the current year
-* `to-month`: The ending month for the data export (without leading zeros), optional. Default is the current month
-* `format`: The format of the export (JSON or CSV), optional - default is **JSON**
-* `mode`: The mode of the export (view, download, save) - default is **save**
+* `draw_type`: The draw type (649 or 540), optional. Default is both
+* `from-year`: The first year to export (4 digits), optional. Default is 1998
+* `from-month`: The first month to export (1-12), optional. Default is 1 (January)
+* `to-year`: The last year to export (4 digits), optional. Default is the current year
+* `to-month`: The last month to export (1-12), optional. Default is 12 (December)
+* `format`: `JSON` or `CSV`, optional. Default is **JSON**
+* `mode`: `download`, `view` or `save`, optional. Default is **download**
+
+The data has the same structure as in the [export command](#export-lottery-results).
 
 #### Get the draw dates
 
-Load available draws dates from the database
+The dates of the stored draws, the most recent first.
 
 Endpoint: `/lotoro-draws`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
-* `draw_type`: The draw type (649 or 540), optional. Default is 6/49
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
+* `draw_type`: The draw type (649 or 540), optional. Default is both
 
 Response sample:
 
 ```json
 [
-    "1998-01-25",
-    "1998-01-18",
-    "1998-01-11",
-    "1998-01-04"
+  "1998-01-25",
+  "1998-01-18",
+  "1998-01-11",
+  "1998-01-04"
 ]
 ```
 
 #### Get the draw data
 
-Load a specific draw from the database
+A draw with its results.
 
 Endpoint: `/lotoro-draw`
 
 Available parameters:
 
 * `draw_date`: The date of the draw (YYYY-MM-DD), optional. Default is the current date
-* `draw_type`: The draw type (6/49 or 5/40). Default is 6/49
+* `draw_type`: The draw type (649 or 540), optional. Default is 6/49
+* `special`: Set it to `1` to get the special draw that took place on the same date as the regular one, optional
 
 Response sample:
 
@@ -296,6 +334,7 @@ Response sample:
   "id": 3,
   "draw_type": "6/49",
   "draw_date": "1998-01-18",
+  "special": false,
   "numbers": [
     "16",
     "33",
@@ -350,16 +389,16 @@ Response sample:
 
 #### Get the most drawn numbers
 
-Get the most drawn numbers for a specific draw type and in a given time interval.
+How many times each number was drawn, for the most drawn ones.
 
 Endpoint: `/lotoro-most-drawn-numbers`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
 * `draw_type`: The draw type (649 or 540), optional. Default is 6/49
-* `limit`: The number of most drawn numbers to return, optional. Default is 6
+* `limit`: How many numbers to return, optional. Default is 6
 
 Response sample:
 
@@ -370,26 +409,22 @@ Response sample:
   "17": 1,
   "5": 1,
   "35": 1,
-  "34": 1,
-  "24": 1,
-  "32": 1,
-  "20": 1,
-  "28": 1
+  "34": 1
 }
 ```
 
 #### Get the least drawn numbers
 
-Get the least drawn numbers for a specific draw type and in a given time interval.
+How many times each number was drawn, for the least drawn ones. The numbers that were never drawn in the period are [not included](#get-not-drawn-numbers).
 
 Endpoint: `/lotoro-least-drawn-numbers`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
-* `draw_type`: The draw type (649 or 540), optional. Default is 649
-* `limit`: The number of most drawn numbers to return, optional. Default is 6
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
+* `draw_type`: The draw type (649 or 540), optional. Default is 6/49
+* `limit`: How many numbers to return, optional. Default is 6
 
 Response sample:
 
@@ -406,14 +441,14 @@ Response sample:
 
 #### Get the prizes distribution
 
-Get the prizes amount distribution for a specific draw type and in a given time interval.
+The amount paid for each category: the number of winners multiplied by the prize of each winner. The prizes that nobody won are not included.
 
 Endpoint: `/lotoro-prizes-distribution`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
 * `draw_type`: The draw type (649 or 540), optional. Default is 6/49
 
 Response sample:
@@ -421,16 +456,16 @@ Response sample:
 ```json
 [
   {
-    "category": "I (6/6)",
-    "amount": 210777.2749
-  },
-  {
     "category": "II (5/6)",
-    "amount": 1194.5241
+    "amount": 978416.32
   },
   {
     "category": "III (4/6)",
-    "amount": 21.9716
+    "amount": 968407.15
+  },
+  {
+    "category": "I (6/6)",
+    "amount": 567994.43
   },
   {
     "category": "IV (3/6)",
@@ -441,14 +476,14 @@ Response sample:
 
 #### Get the total prize fund
 
-Get the total prize fund for a specific draw type and in a given time interval.
+The sum of the prize funds announced for each draw. It also includes the amounts carried over from the previous draws, so it can be higher than the amount paid.
 
 Endpoint: `/lotoro-total-prize-fund`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
 * `draw_type`: The draw type (649 or 540), optional. Default is 6/49
 
 Response sample:
@@ -461,36 +496,36 @@ Response sample:
 
 #### Get the total winners
 
-Get the total number of winners for a specific draw type and in a given time interval.
+The number of winners for each category. `prize_per_winner` is the average of the prizes that were won.
 
 Endpoint: `/lotoro-total-winners`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
 * `draw_type`: The draw type (649 or 540), optional. Default is 6/49
 
 Response sample:
 
 ```json
 {
-  "total_winners": 1874.266,
+  "total_winners": 175966,
   "winners_with_prizes": [
     {
       "category": "I (6/6)",
       "total_winners": 15,
-      "prize_per_winner": "1405181.83"
+      "prize_per_winner": "37866.30"
     },
     {
       "category": "II (5/6)",
-      "total_winners": 1686,
-      "prize_per_winner": "70.85"
+      "total_winners": 3196,
+      "prize_per_winner": "306.14"
     },
     {
       "category": "III (4/6)",
-      "total_winners": 171,
-      "prize_per_winner": "12.85"
+      "total_winners": 172755,
+      "prize_per_winner": "5.61"
     },
     {
       "category": "IV (3/6)",
@@ -503,14 +538,14 @@ Response sample:
 
 #### Get not drawn numbers
 
-Numbers that were not drawn in a given time interval.
+The numbers that were not drawn in the period.
 
 Endpoint: `/lotoro-not-drawn-numbers`
 
 Available parameters:
 
-* `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-* `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `from-date`: The start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: The end of the period (YYYY-MM-DD), optional. Default is the current date
 * `draw_type`: The draw type (649 or 540), optional. Default is 6/49
 
 Response sample:
@@ -531,23 +566,36 @@ Response sample:
   19,
   22,
   25,
-  31
+  31,
+  36,
+  37,
+  38,
+  39,
+  40,
+  41,
+  42,
+  44,
+  45,
+  47,
+  48,
+  49
 ]
 ```
 
 #### Generate random numbers
 
-Generate random numbers for a specific draw type.
+Six random numbers for a draw type. All the numbers have the same chance to be generated.
 
 Endpoint: `/lotoro-generate-numbers`
 
 Available parameters:
 
-* `probability`: Optional. If set, the numbers will be generated based on the probability of each number to be drawn, based on the historical data set with the following parameters:
-  * `from-date`: The starting date for the data export (YYYY-MM-DD), optional. Default is the date 1998-01-01
-  * `to-date`: The ending date for the data export (YYYY-MM-DD), optional. Default is the current date
+* `draw_type`: The draw type (649 or 540), optional. Default is 6/49
+* `probability`: Set it to `1` to also get the probability of the generated numbers, computed from the stored draws, optional
+* `from-date`: With `probability`, the start of the period (YYYY-MM-DD), optional. Default is 1998-01-01
+* `to-date`: With `probability`, the end of the period (YYYY-MM-DD), optional. Default is the current date
 
-Response sample for basic draw:
+Response sample:
 
 ```json
 [
@@ -560,7 +608,7 @@ Response sample for basic draw:
 ]
 ```
 
-Response sample for draw with probability:
+Response sample with `probability`:
 
 ```json
 {
@@ -576,11 +624,29 @@ Response sample for draw with probability:
 }
 ```
 
+### Eloquent Models
+
+You can also use the models directly:
+
+```php
+use LHDev\LotoRo\Enums\LotoDrawType;
+use LHDev\LotoRo\Models\LotoRoDraw;
+
+$draw = LotoRoDraw::with(['results', 'total'])
+    ->where('draw_type', LotoDrawType::LOTO_649)
+    ->latest('draw_date')
+    ->first();
+
+$draw->numbers_array; // ['12', '17', '9', '25', '38', '29']
+$draw->special; // false
+$draw->total->total_prize; // 1910704.0
+```
+
+The amounts are stored as they were published. For the draws from before July 2005, call `$draw->applyDenomination()` to convert the loaded results and total to the current LEU. Don't save the models after that.
+
 ### Custom Controllers
 
-You can create custom controllers to handle the lottery results in your Laravel application.
-
-Here is an example of a custom controller that fetches the 6/49 lottery draws dates from 1998, the whole year:
+You can call the package's controller from your own ones. This example gets the dates of the 6/49 draws from 1998:
 
 ```php
 <?php
@@ -597,7 +663,8 @@ class Testing extends Controller
         $lotoRo = new LotoRo();
 
         $data = [
-            'to_date' => '1998-12-31',
+            'to-date' => '1998-12-31',
+            'draw_type' => '649',
         ];
 
         $request->replace($data);
@@ -607,28 +674,72 @@ class Testing extends Controller
         dump($draw_dates);
     }
 }
-````
+```
+
+## Upgrading from 0.1
+
+1. Update the package, then publish and run the new migration. The ones that you have already published are skipped:
+
+```bash
+composer require liviu-hariton/loto-ro:^0.2
+php artisan vendor:publish --tag="loto-ro-migrations"
+php artisan migrate
+```
+
+2. Fetch the history again, to correct the data that was already saved. This restores the regular draws that were overwritten by the special ones from the same date, and the decimals that were missing from the prizes:
+
+```bash
+php artisan lotoro:fetch --type=all
+```
+
+3. Check if these changes affect your application:
+
+* `/lotoro-649` and `/lotoro-540` now require an [authenticated user](#access-to-the-routes). If you have published the routes, your `routes/lotoro_routes.php` file is not changed, so add the middleware yourself:
+
+```php
+Route::middleware(config('lotoro.fetch_middleware'))->group(function() {
+    Route::get('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
+    Route::get('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
+});
+```
+
+* `/lotoro-prizes-distribution` returns the amount paid to all the winners of a category. Before, it returned the sum of the prizes for a single winner, including the ones that nobody won
+* `/lotoro-total-winners` returns the correct totals and averages, so its values are different
+* an invalid `draw_type`, period, `format` or `mode` returns the status `422`
+* `/lotoro-export?mode=save` returns the path of the saved file for JSON too, not only for CSV
+* the exported data also contains the draw type and the special draw flag. In the CSV files, they are the last two columns
+* the package's controller no longer extends the `App\Http\Controllers\Controller` class of your application
+
+## Testing
+
+```bash
+composer install
+composer test
+```
+
+The tests use saved pages, they don't connect to the source.
 
 ## Uninstallation
-
-You can uninstall the **LotoRo Laravel package** via Composer. Run the following command in your terminal:
 
 ```bash
 composer remove liviu-hariton/loto-ro
 ```
-Also, make sure to remove the following files created by the package in your Laravel root directory:
-* `/config/lotoro.php`
-* `/database/migrations/[Y_m_d_His]_create_lotoro_tables.php`
-  * where `[Y_m_d_His]` is the timestamp of when the migration file was created. For example, `2025_01_29_212602_create_lotoro_tables.php`
-* `/routes/lotoro_routes.php`
 
-### License
+Also, remove the files that were published in your Laravel application:
+* `/config/lotoro.php`
+* `/routes/lotoro_routes.php`
+* `/database/migrations/[Y_m_d_His]_create_lotoro_tables.php`
+* `/database/migrations/[Y_m_d_His]_add_special_to_lotoro_draws_table.php`
+
+The `lotoro_results`, `lotoro_totals` and `lotoro_draws` tables remain in your database until you drop them.
+
+## License
 This library is licensed under the MIT License. See the [LICENSE](LICENSE.md) file for more details.
 
-### Disclaimer
+## Disclaimer
 I am not affiliated with the Romanian Lottery institution. This package is a personal project and is not endorsed by or associated with the official lottery organization. It was developed for educational purposes only and as a demonstration of Laravel package development. See the [DISCLAIMER](DISCLAIMER.md) file for more details.
 
-### The gambling problems can be solved
+## The gambling problems can be solved
 Gambling is a form of entertainment, but it can become a problem if you lose control. [Find out how you can get help](GAMBLING_ADDICTION.md).
 
 You can find more details about the Romanian Lottery on the [official website](https://www.loto.ro/).
