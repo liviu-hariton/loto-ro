@@ -6,7 +6,6 @@ use Closure;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,7 +55,6 @@ class LotoRo extends Controller
      * The name of the file to export the data to, without the extension.
      */
     private const string _EXPORT_FILE_NAME = 'lotoro_data';
-    private const string _EXPORT_FILE_STORAGE = 'app/exports/';
 
     /**
      * @var int $fy From year
@@ -68,8 +66,6 @@ class LotoRo extends Controller
     private int $fm;
     private int $ty;
     private int $tm;
-
-    protected $files;
 
     /**
      * Receives the progress messages (message, level) instead of the log.
@@ -89,13 +85,11 @@ class LotoRo extends Controller
         $request = request();
 
         // anything that is not a number becomes 0 and is rejected when the period is used
-        $this->fy = (int)($from_year ?? $request->query('from-year') ?? self::_START_YEAR);
-        $this->fm = (int)($from_month ?? $request->query('from-month') ?? self::_START_MONTH);
+        $this->fy = (int)($from_year ?? $request->input('from-year') ?? self::_START_YEAR);
+        $this->fm = (int)($from_month ?? $request->input('from-month') ?? self::_START_MONTH);
 
-        $this->ty = (int)($to_year ?? $request->query('to-year') ?? date('Y'));
-        $this->tm = (int)($to_month ?? $request->query('to-month') ?? date('n'));
-
-        $this->files = new Filesystem;
+        $this->ty = (int)($to_year ?? $request->input('to-year') ?? date('Y'));
+        $this->tm = (int)($to_month ?? $request->input('to-month') ?? date('n'));
     }
 
     /**
@@ -257,7 +251,8 @@ class LotoRo extends Controller
      * Exact range (June 2019 - March 2022): /lotoro-export?from-year=2019&from-month=6&to-year=2022&to-month=3
      * From January 2020 to December 2021 as CSV: /lotoro-export?from-year=2020&from-month=1&to-year=2021&to-month=12&format=csv
      * Display the data in the browser: /lotoro-export?from-year=2019&from-month=6&to-year=2019&to-month=8&mode=view
-     * Save CSV to disk: /lotoro-export?format=csv&mode=save
+     *
+     * To save the file on the disk, use the lotoro:export command.
      *
      * @param Request $request
      * @return Response
@@ -278,8 +273,8 @@ class LotoRo extends Controller
             $this->reject('The format must be JSON or CSV.');
         }
 
-        if(!in_array($mode, ['view', 'download', 'save'], true)) {
-            $this->reject('The mode must be view, download or save.');
+        if(!in_array($mode, ['view', 'download'], true)) {
+            $this->reject('The mode must be view or download.');
         }
 
         $drawType = $this->drawType($request, null);
@@ -306,15 +301,6 @@ class LotoRo extends Controller
     private function deliverExport(string $content, string $format, string $mode): Response
     {
         $fileName = self::_EXPORT_FILE_NAME.'.'.$format;
-
-        if($mode === 'save') {
-            $directory = storage_path(self::_EXPORT_FILE_STORAGE);
-
-            $this->files->ensureDirectoryExists($directory);
-            $this->files->put($directory.$fileName, $content);
-
-            return response()->json(['message' => 'File saved successfully', 'path' => $directory.$fileName]);
-        }
 
         if($mode === 'view') {
             return response($content, 200, [

@@ -40,6 +40,7 @@ LotoRo is a Laravel package that fetches the results of the Romanian 6/49 and 5/
     * [Generate random numbers](#generate-random-numbers)
   * [Eloquent Models](#eloquent-models)
   * [Custom Controllers](#custom-controllers)
+* [Upgrading from 0.2](#upgrading-from-02)
 * [Upgrading from 0.1](#upgrading-from-01)
 * [Testing](#testing)
 * [Uninstallation](#uninstallation)
@@ -91,7 +92,7 @@ It publishes the configuration file, `config/lotoro.php`, and asks you if you wa
 
 ### Access to the routes
 
-The two routes that fetch data from the official source, `/lotoro-649` and `/lotoro-540`, are available only to the **authenticated users**, because a single call can start hundreds of requests to the source. The guests are redirected to your login page, or get a `401` response if they ask for JSON. The other routes are public.
+The two routes that fetch data from the official source, `/lotoro-649` and `/lotoro-540`, are available only to the **authenticated users**, because a single call can start hundreds of requests to the source. The guests are redirected to your login page, or get a `401` response if they ask for JSON. These routes use POST, so Laravel's [CSRF protection](https://laravel.com/docs/csrf) also applies to them: a request without a valid token gets a `419` response. The other routes are public and only read data.
 
 You can change the middleware in `config/lotoro.php`:
 
@@ -103,9 +104,9 @@ You can change the middleware in `config/lotoro.php`:
 'fetch_middleware' => ['web', 'auth'],
 ```
 
-For example, use `['auth:sanctum']` as `fetch_middleware` if you call these routes with API tokens. The `lotoro:fetch` command doesn't need authentication.
+For example, use `['auth:sanctum']` as `fetch_middleware` if you call these routes with API tokens. In this case, no CSRF token is needed. The `lotoro:fetch` command doesn't need authentication.
 
-If your website is public, consider a `middleware` for the other routes too: `/lotoro-export` can return the whole history and can save files on your disk.
+If your website is public, consider a `middleware` for the other routes too: `/lotoro-export` can return the whole history in a single response.
 
 If you don't have a `config/lotoro.php` file, publish it with:
 
@@ -231,11 +232,11 @@ Sample data for the **CSV format**:
 
 ### API Endpoints
 
-All the endpoints use GET requests. You can try them with the [sample Postman collection](LotoRo.postman_collection.json).
+The endpoints that fetch data from the source use POST requests, all the others use GET. You can try them with the [sample Postman collection](LotoRo.postman_collection.json).
 
 | Endpoint | Returns |
 |---|---|
-| [`/lotoro-649`, `/lotoro-540`](#fetch-the-lottery-results-from-the-source) | Fetches the results from the source, **authenticated users only** |
+| `POST` [`/lotoro-649`, `/lotoro-540`](#fetch-the-lottery-results-from-the-source) | Fetches the results from the source, **authenticated users only** |
 | [`/lotoro-export`](#export-the-lottery-results) | All the data, as JSON or CSV |
 | [`/lotoro-draws`](#get-the-draw-dates) | The draw dates |
 | [`/lotoro-draw`](#get-the-draw-data) | A draw, with its results |
@@ -253,7 +254,7 @@ All the amounts are in the current Romanian LEU. The statistics include the spec
 
 #### Fetch the lottery results from the source
 
-Endpoint: `/lotoro-649` or `/lotoro-540`, for [authenticated users](#access-to-the-routes) only
+Endpoint: `POST /lotoro-649` or `POST /lotoro-540`, for [authenticated users](#access-to-the-routes) only
 
 Available parameters:
 
@@ -261,6 +262,16 @@ Available parameters:
 * `from-month`: The month from which to fetch data (1-12), optional. Default is 1 (January)
 * `to-year`: The year to fetch data up to (4 digits), optional. Default is the current year
 * `to-month`: The month to fetch data up to (1-12), optional. Default is the current month
+
+With the default middleware, the request also needs a CSRF token, for example:
+
+```blade
+<form method="POST" action="{{ route('lotoro-649') }}">
+    @csrf
+    <input type="hidden" name="from-year" value="{{ now()->year }}">
+    <button>Fetch the 6/49 results from this year</button>
+</form>
+```
 
 Use short periods here. For longer ones, the [command](#fetch-lottery-results) is a better choice, because it is not limited by the request timeout.
 
@@ -288,7 +299,7 @@ Available parameters:
 * `to-year`: The last year to export (4 digits), optional. Default is the current year
 * `to-month`: The last month to export (1-12), optional. Default is 12 (December)
 * `format`: `JSON` or `CSV`, optional. Default is **JSON**
-* `mode`: `download`, `view` or `save`, optional. Default is **download**
+* `mode`: `download` or `view`, optional. Default is **download**. To save the file on your disk, use the [command](#export-lottery-results)
 
 The data has the same structure as in the [export command](#export-lottery-results).
 
@@ -676,12 +687,19 @@ class Testing extends Controller
 }
 ```
 
+## Upgrading from 0.2
+
+There are no new migrations. Check if these changes affect your application:
+
+* `/lotoro-649` and `/lotoro-540` accept only POST requests and, with the default middleware, they need a CSRF token. If you have published the routes, your `routes/lotoro_routes.php` file is not changed, so replace `Route::get` with `Route::post` for these two routes
+* `/lotoro-export` no longer accepts `mode=save`. Use the `lotoro:export` command to save the file on your disk. The same applies if you call the `exportData` method from your own controllers
+
 ## Upgrading from 0.1
 
 1. Update the package, then publish and run the new migration. The ones that you have already published are skipped:
 
 ```bash
-composer require liviu-hariton/loto-ro:^0.2
+composer require liviu-hariton/loto-ro:^0.3
 php artisan vendor:publish --tag="loto-ro-migrations"
 php artisan migrate
 ```
@@ -694,19 +712,19 @@ php artisan lotoro:fetch --type=all
 
 3. Check if these changes affect your application:
 
-* `/lotoro-649` and `/lotoro-540` now require an [authenticated user](#access-to-the-routes). If you have published the routes, your `routes/lotoro_routes.php` file is not changed, so add the middleware yourself:
+* `/lotoro-649` and `/lotoro-540` now use POST and require an [authenticated user](#access-to-the-routes). If you have published the routes, your `routes/lotoro_routes.php` file is not changed, so update these routes yourself:
 
 ```php
 Route::middleware(config('lotoro.fetch_middleware'))->group(function() {
-    Route::get('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
-    Route::get('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
+    Route::post('/lotoro-649', [LotoRo::class, 'fetch649'])->name('lotoro-649');
+    Route::post('/lotoro-540', [LotoRo::class, 'fetch540'])->name('lotoro-540');
 });
 ```
 
 * `/lotoro-prizes-distribution` returns the amount paid to all the winners of a category. Before, it returned the sum of the prizes for a single winner, including the ones that nobody won
 * `/lotoro-total-winners` returns the correct totals and averages, so its values are different
 * an invalid `draw_type`, period, `format` or `mode` returns the status `422`
-* `/lotoro-export?mode=save` returns the path of the saved file for JSON too, not only for CSV
+* `/lotoro-export` no longer accepts `mode=save`. Use the `lotoro:export` command to save the file on your disk
 * the exported data also contains the draw type and the special draw flag. In the CSV files, they are the last two columns
 * the package's controller no longer extends the `App\Http\Controllers\Controller` class of your application
 

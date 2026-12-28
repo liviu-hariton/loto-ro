@@ -51,7 +51,15 @@ class ExportTest extends TestCase
         $this->get('/lotoro-export')->assertDownload('lotoro_data.json');
         $this->get('/lotoro-export?format=CSV')->assertDownload('lotoro_data.csv');
         $this->get('/lotoro-export?mode=view&to-year=1998')->assertOk()->assertJsonCount(4)->assertJsonPath('0.total_prize', 1410243.4298);
-        $this->get('/lotoro-export?mode=save')->assertOk()->assertJsonPath('message', 'File saved successfully');
+    }
+
+    public function test_the_endpoint_does_not_write_files(): void
+    {
+        $this->get('/lotoro-export?mode=save')->assertStatus(422);
+        $this->get('/lotoro-export?mode=view')->assertOk();
+        $this->get('/lotoro-export')->assertOk();
+
+        $this->assertDirectoryDoesNotExist(storage_path('app/exports'));
     }
 
     public function test_invalid_options_are_rejected(): void
@@ -61,5 +69,6 @@ class ExportTest extends TestCase
         $this->get('/lotoro-export?from-month=13')->assertStatus(422);
 
         $this->artisan('lotoro:export', ['--format' => 'xml'])->assertFailed()->run();
+        $this->artisan('lotoro:export', ['--mode' => 'print'])->assertFailed()->run();
     }
 }

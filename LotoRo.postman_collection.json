@@ -16,7 +16,7 @@
 						{
 							"name": "All time results",
 							"request": {
-								"method": "GET",
+								"method": "POST",
 								"header": [],
 								"url": {
 									"raw": "{{api_url}}/lotoro-649",
@@ -33,7 +33,7 @@
 						{
 							"name": "Results from a given year",
 							"request": {
-								"method": "GET",
+								"method": "POST",
 								"header": [],
 								"url": {
 									"raw": "{{api_url}}/lotoro-649?from-year=2020&from-month=1&to-year=2020&to-month=12",
@@ -73,7 +73,7 @@
 						{
 							"name": "All time results",
 							"request": {
-								"method": "GET",
+								"method": "POST",
 								"header": [],
 								"url": {
 									"raw": "{{api_url}}/lotoro-540",
@@ -90,7 +90,7 @@
 						{
 							"name": "Results from a given year",
 							"request": {
-								"method": "GET",
+								"method": "POST",
 								"header": [],
 								"url": {
 									"raw": "{{api_url}}/lotoro-540?from-year=2020&from-month=1&to-year=2020&to-month=12",

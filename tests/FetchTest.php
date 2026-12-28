@@ -77,7 +77,7 @@ class FetchTest extends TestCase
 
         $this->assertSame(10, LotoRoDraw::count());
 
-        $this->login()->getJson('/lotoro-649?from-year=2024&from-month=1&to-year=2024&to-month=2')
+        $this->login()->postJson('/lotoro-649?from-year=2024&from-month=1&to-year=2024&to-month=2')
             ->assertStatus(502)
             ->assertJson(['draws' => 10, 'failed' => ['2024-01']]);
     }
@@ -90,13 +90,40 @@ class FetchTest extends TestCase
         foreach(['/lotoro-649', '/lotoro-540'] as $path) {
             $url = $path.'?from-year=2024&from-month=3&to-year=2024&to-month=3';
 
-            $this->getJson($url)->assertUnauthorized();
-            $this->get($url)->assertRedirect('/login');
+            $this->postJson($url)->assertUnauthorized();
+            $this->post($url)->assertRedirect('/login');
         }
 
         Http::assertNothingSent();
 
-        $this->login()->getJson($url)->assertOk()->assertJson(['draws' => 10, 'failed' => []]);
+        $this->login()->postJson($url)->assertOk()->assertJson(['draws' => 10, 'failed' => []]);
+    }
+
+    public function test_the_fetch_routes_do_not_accept_get_requests(): void
+    {
+        Http::preventStrayRequests();
+        $this->login();
+
+        $this->get('/lotoro-649')->assertMethodNotAllowed();
+        $this->get('/lotoro-540')->assertMethodNotAllowed();
+    }
+
+    public function test_the_fetch_routes_require_a_csrf_token(): void
+    {
+        $this->fakeSource();
+        $this->login();
+        $this->app['env'] = 'production'; // Laravel skips the CSRF check while testing
+
+        $period = ['from-year' => 2024, 'from-month' => 3, 'to-year' => 2024, 'to-month' => 3];
+
+        $this->post('/lotoro-649', $period)->assertStatus(419);
+        Http::assertNothingSent();
+
+        $this->withSession(['_token' => 'secret'])
+            ->post('/lotoro-649', [...$period, '_token' => 'secret'])
+            ->assertOk()
+            ->assertJson(['draws' => 10]);
+        $this->assertSame(['2024-3'], $this->requestedMonths());
     }
 
     public function test_the_published_routes_have_the_same_protection(): void
@@ -116,7 +143,7 @@ class FetchTest extends TestCase
         $this->artisan('lotoro:fetch', ['--type' => '649', '--from-month' => '13'])->assertFailed()->run();
 
         $this->login();
-        $this->getJson('/lotoro-649?from-year=abc')->assertStatus(422);
-        $this->getJson('/lotoro-649?from-year=2024&to-year=2023')->assertStatus(422);
+        $this->postJson('/lotoro-649?from-year=abc')->assertStatus(422);
+        $this->postJson('/lotoro-649?from-year=2024&to-year=2023')->assertStatus(422);
     }
 }
